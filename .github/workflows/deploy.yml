@@ -1,0 +1,88 @@
+name: Deploy api-ai-hub to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api-ai-hub
+  cancel-in-progress: false
+
+env:
+  SAAS_WEBHOOK_URL: https://saas.chilo-money-tracking.my.id/api/v1/deployments/webhook
+  SERVICE_CODE: ai-hub
+  REPO_NAME: api-ai-hub
+  COMPONENT_NAME: api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify SaaS & WA (Build Started)
+        env:
+          DEPLOY_KEY: ${{ secrets.SAAS_DEPLOY_KEY }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          [ -n "$DEPLOY_KEY" ] || exit 0
+          PAYLOAD=$(jq -n \
+            --arg run_id "${{ github.run_id }}" \
+            --arg service_code "$SERVICE_CODE" \
+            --arg repo "$REPO_NAME" \
+            --arg component "$COMPONENT_NAME" \
+            --arg status "building" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg commit_sha "${{ github.sha }}" \
+            --arg commit_message "$COMMIT_MSG" \
+            --arg actor "${{ github.actor }}" \
+            --arg run_url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{run_id:$run_id,service_code:$service_code,repo:$repo,component:$component,status:$status,branch:$branch,commit_sha:$commit_sha,commit_message:$commit_message,actor:$actor,run_url:$run_url}')
+          curl -fsS --max-time 10 -X POST "$SAAS_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Deploy-Key: $DEPLOY_KEY" \
+            -d "$PAYLOAD" || true
+
+      - name: SSH & Deploy api-ai-hub
+        id: ssh_deploy
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 15m
+          script: |
+            set -e
+            cd ~/api/api-ai-hub
+            git pull --ff-only origin main
+            docker compose up -d --build
+            docker compose exec -T api npm run migrate
+            docker image prune -f
+
+      - name: Notify SaaS & WA (Build Finished)
+        if: always()
+        env:
+          DEPLOY_KEY: ${{ secrets.SAAS_DEPLOY_KEY }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          DEPLOY_OUTCOME: ${{ steps.ssh_deploy.outcome }}
+        run: |
+          [ -n "$DEPLOY_KEY" ] || exit 0
+          STATUS="failed"
+          if [ "$DEPLOY_OUTCOME" = "success" ]; then
+            STATUS="success"
+          fi
+          PAYLOAD=$(jq -n \
+            --arg run_id "${{ github.run_id }}" \
+            --arg service_code "$SERVICE_CODE" \
+            --arg repo "$REPO_NAME" \
+            --arg component "$COMPONENT_NAME" \
+            --arg status "$STATUS" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg commit_sha "${{ github.sha }}" \
+            --arg commit_message "$COMMIT_MSG" \
+            --arg actor "${{ github.actor }}" \
+            --arg run_url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{run_id:$run_id,service_code:$service_code,repo:$repo,component:$component,status:$status,branch:$branch,commit_sha:$commit_sha,commit_message:$commit_message,actor:$actor,run_url:$run_url}')
+          curl -fsS --max-time 10 -X POST "$SAAS_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Deploy-Key: $DEPLOY_KEY" \
+            -d "$PAYLOAD" || true

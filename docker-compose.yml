@@ -1,0 +1,28 @@
+# Docker Compose untuk VPS (terhubung ke infra_net bersama vps-postgres & WAHA)
+# Jalankan di VPS:
+#   docker compose up -d --build
+#   docker compose exec -T api npm run migrate
+
+services:
+  api:
+    build: .
+    container_name: ${API_CONTAINER_NAME:-api-ai-hub}
+    env_file:
+      - .env
+    ports:
+      # Port privat: hanya listen di localhost VPS (container lain akses via http://api-ai-hub:9090)
+      - "127.0.0.1:${API_HOST_PORT:-9090}:${PORT:-9090}"
+    networks:
+      - infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:' + (process.env.PORT || 9090) + '/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  infra_net:
+    name: ${DOCKER_NETWORK:-infra_net}
+    external: true

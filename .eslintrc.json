@@ -1,0 +1,22 @@
+{
+  "env": {
+    "commonjs": true,
+    "es2022": true,
+    "node": true
+  },
+  "extends": "airbnb-base",
+  "parserOptions": {
+    "ecmaVersion": 2022
+  },
+  "rules": {
+    "semi": ["error", "never"],
+    "max-len": ["warn", { "code": 140, "ignoreStrings": true, "ignoreTemplateLiterals": true }],
+    "no-console": "off",
+    "no-underscore-dangle": "off",
+    "no-restricted-syntax": "off",
+    "no-await-in-loop": "off",
+    "camelcase": "off",
+    "consistent-return": "off",
+    "import/no-extraneous-dependencies": "off"
+  }
+}

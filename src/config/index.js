@@ -65,7 +65,7 @@ const config = {
     envProviders: {
       gemini: {
         apiKey: str('GEMINI_API_KEY', ''),
-        model: str('GEMINI_MODEL', 'gemini-2.5-flash'),
+        model: str('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
       },
       openai: {
         apiKey: str('OPENAI_API_KEY', ''),
